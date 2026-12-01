@@ -11,7 +11,14 @@
 <body>
   <main class="app">
     <header class="app-header">
-      <h1>Calorie Intake</h1>
+      <div class="app-title-row">
+        <h1>Calorie Intake</h1>
+        <label class="theme-switch" for="theme-toggle">
+          <input type="checkbox" id="theme-toggle" role="switch" aria-label="Switch between light and dark mode">
+          <span class="theme-track" aria-hidden="true"></span>
+          <span class="theme-label">Dark mode</span>
+        </label>
+      </div>
       <p class="today" id="today"></p>
     </header>
 
