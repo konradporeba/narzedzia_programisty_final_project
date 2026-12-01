@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Simple frontend-only calorie intake tracker.">
+  <meta name="color-scheme" content="light dark">
+  <title>Calorie Intake Calculator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="app">
+    <header class="app-header">
+      <h1>Calorie Intake</h1>
+      <p class="today" id="today"></p>
+    </header>
+
+    <section class="card summary" aria-label="Daily summary">
+      <div class="summary-stats">
+        <div class="stat">
+          <span class="stat-value" id="total">0</span>
+          <span class="stat-label">Consumed</span>
+        </div>
+        <div class="stat">
+          <span class="stat-value" id="goal-display">2000</span>
+          <span class="stat-label">Goal</span>
+        </div>
+        <div class="stat">
+          <span class="stat-value" id="remaining">2000</span>
+          <span class="stat-label" id="remaining-label">Remaining</span>
+        </div>
+      </div>
+
+      <div
+        class="progress"
+        role="progressbar"
+        aria-label="Calories consumed vs daily goal"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+        id="progress"
+      >
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+
+      <form class="goal-form" id="goal-form">
+        <label for="goal">Daily calorie goal</label>
+        <div class="goal-row">
+          <input
+            type="number"
+            id="goal"
+            name="goal"
+            min="0"
+            step="1"
+            inputmode="numeric"
+            value="2000"
+            required
+          >
+          <span class="unit">kcal</span>
+          <button type="submit" class="btn btn-secondary">Set</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card" aria-label="Add food">
+      <h2>Add food</h2>
+      <form class="add-form" id="add-form" novalidate>
+        <div class="field field-name">
+          <label for="food-name">Food name <span class="optional">(optional)</span></label>
+          <input type="text" id="food-name" name="name" placeholder="e.g. Chicken salad" maxlength="80" autocomplete="off">
+        </div>
+        <div class="field field-calories">
+          <label for="calories">Calories</label>
+          <input
+            type="number"
+            id="calories"
+            name="calories"
+            min="0"
+            step="any"
+            inputmode="decimal"
+            placeholder="e.g. 250"
+            required
+          >
+        </div>
+        <div class="field field-meal">
+          <label for="meal">Meal</label>
+          <select id="meal" name="meal">
+            <option value="Breakfast">Breakfast</option>
+            <option value="Lunch">Lunch</option>
+            <option value="Dinner">Dinner</option>
+            <option value="Snack" selected>Snack</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-primary field-submit">Add</button>
+      </form>
+      <p class="form-error" id="form-error" role="alert" hidden></p>
+    </section>
+
+    <section class="card" aria-label="Foods eaten today">
+      <div class="entries-header">
+        <h2>Today's foods</h2>
+        <button type="button" class="btn btn-ghost" id="reset-day">Reset day</button>
+      </div>
+      <ul class="entries" id="entries"></ul>
+      <p class="empty-state" id="empty-state">No foods added yet today.</p>
+    </section>
+
+    <footer class="app-footer">
+      <p>Saved locally in your browser. No data leaves your device.</p>
+    </footer>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      # This repo has no package.json/Makefile test target; it is a dependency-free
+      # vanilla JS app. `node --test` is Node's built-in unit-test runner (not npm):
+      # it runs any unit tests present and exits 0 when there are none.
+      - name: Run unit tests
+        run: node --test
+
+      - name: Build Docker image
+        run: docker build -t aplikacja:pr .
+
+      # No image push, no registry login, no secrets.

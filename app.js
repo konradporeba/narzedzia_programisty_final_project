@@ -1,0 +1,265 @@
+/* Calorie Intake Calculator — frontend-only, persists to localStorage. */
+(function () {
+  "use strict";
+
+  var STORAGE_KEY = "calorie-intake-v1";
+  var DEFAULT_GOAL = 2000;
+
+  /* ---------- Pure helpers ---------- */
+
+  function todayKey(date) {
+    var d = date || new Date();
+    var y = d.getFullYear();
+    var m = String(d.getMonth() + 1).padStart(2, "0");
+    var day = String(d.getDate()).padStart(2, "0");
+    return y + "-" + m + "-" + day;
+  }
+
+  function formatDateLabel(date) {
+    try {
+      return (date || new Date()).toLocaleDateString(undefined, {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric"
+      });
+    } catch (e) {
+      return todayKey(date);
+    }
+  }
+
+  function kcal(n) {
+    var rounded = Math.round(n * 10) / 10;
+    return rounded.toLocaleString(undefined, { maximumFractionDigits: 1 });
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function parseNonNegative(value) {
+    if (value === null || value === undefined || String(value).trim() === "") return null;
+    var n = Number(value);
+    if (!isFinite(n) || n < 0) return null;
+    return n;
+  }
+
+  function newId() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return window.crypto.randomUUID();
+    }
+    return "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
+  }
+
+  /* ---------- State ---------- */
+
+  function emptyState() {
+    return { goal: DEFAULT_GOAL, days: {} };
+  }
+
+  function normalize(raw) {
+    var state = emptyState();
+    if (raw && typeof raw === "object") {
+      var goal = parseNonNegative(raw.goal);
+      if (goal !== null) state.goal = goal;
+      if (raw.days && typeof raw.days === "object") {
+        Object.keys(raw.days).forEach(function (key) {
+          var list = raw.days[key];
+          if (!Array.isArray(list)) return;
+          state.days[key] = list
+            .filter(function (e) { return e && typeof e === "object"; })
+            .map(function (e) {
+              return {
+                id: typeof e.id === "string" ? e.id : newId(),
+                name: typeof e.name === "string" ? e.name : "",
+                calories: parseNonNegative(e.calories) || 0,
+                meal: typeof e.meal === "string" ? e.meal : "Snack"
+              };
+            });
+        });
+      }
+    }
+    return state;
+  }
+
+  function load() {
+    try {
+      var raw = window.localStorage.getItem(STORAGE_KEY);
+      return raw ? normalize(JSON.parse(raw)) : emptyState();
+    } catch (e) {
+      return emptyState();
+    }
+  }
+
+  function save(state) {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      /* storage unavailable (e.g. private mode); app still works in-memory */
+    }
+  }
+
+  function todayEntries(state) {
+    return state.days[todayKey()] || [];
+  }
+
+  function totalCalories(entries) {
+    return entries.reduce(function (sum, e) { return sum + e.calories; }, 0);
+  }
+
+  /* ---------- Rendering ---------- */
+
+  var els = {};
+
+  function render(state) {
+    var entries = todayEntries(state);
+    var total = totalCalories(entries);
+    var goal = state.goal;
+    var remaining = goal - total;
+    var pct = goal > 0 ? Math.min(total / goal, 1) * 100 : (total > 0 ? 100 : 0);
+    var over = total > goal;
+
+    els.total.textContent = kcal(total);
+    els.goalDisplay.textContent = kcal(goal);
+    els.remaining.textContent = kcal(Math.abs(remaining));
+    els.remainingLabel.textContent = over ? "Over" : "Remaining";
+    els.remaining.classList.toggle("over", over);
+
+    els.progressFill.style.width = pct.toFixed(1) + "%";
+    els.progressFill.classList.toggle("over", over);
+    els.progressFill.classList.toggle("complete", !over && goal > 0 && total === goal);
+    els.progress.setAttribute("aria-valuenow", String(Math.round(pct)));
+
+    els.entries.innerHTML = entries
+      .map(function (e) {
+        return (
+          '<li class="entry">' +
+            '<div class="entry-info">' +
+              '<div class="entry-name">' + escapeHtml(e.name || "Unnamed food") + "</div>" +
+              '<div class="entry-meal">' + escapeHtml(e.meal) + "</div>" +
+            "</div>" +
+            '<div class="entry-calories">' + kcal(e.calories) + " kcal</div>" +
+            '<button type="button" class="entry-remove" data-remove="' + escapeHtml(e.id) +
+              '" aria-label="Remove ' + escapeHtml(e.name || "entry") + '">&#10005;</button>' +
+          "</li>"
+        );
+      })
+      .join("");
+
+    els.emptyState.hidden = entries.length > 0;
+    els.resetDay.disabled = entries.length === 0;
+  }
+
+  /* ---------- Actions ---------- */
+
+  function showError(msg) {
+    els.formError.textContent = msg;
+    els.formError.hidden = false;
+  }
+
+  function clearError() {
+    els.formError.textContent = "";
+    els.formError.hidden = true;
+  }
+
+  /* ---------- Init ---------- */
+
+  function init() {
+    els.today = document.getElementById("today");
+    els.total = document.getElementById("total");
+    els.goalDisplay = document.getElementById("goal-display");
+    els.remaining = document.getElementById("remaining");
+    els.remainingLabel = document.getElementById("remaining-label");
+    els.progress = document.getElementById("progress");
+    els.progressFill = document.getElementById("progress-fill");
+    els.goalForm = document.getElementById("goal-form");
+    els.goalInput = document.getElementById("goal");
+    els.addForm = document.getElementById("add-form");
+    els.nameInput = document.getElementById("food-name");
+    els.caloriesInput = document.getElementById("calories");
+    els.mealInput = document.getElementById("meal");
+    els.formError = document.getElementById("form-error");
+    els.entries = document.getElementById("entries");
+    els.emptyState = document.getElementById("empty-state");
+    els.resetDay = document.getElementById("reset-day");
+
+    els.today.textContent = formatDateLabel(new Date());
+
+    var state = load();
+    els.goalInput.value = String(state.goal);
+
+    /* Goal form */
+    els.goalForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var goal = parseNonNegative(els.goalInput.value);
+      if (goal === null) {
+        els.goalInput.value = String(state.goal);
+        return;
+      }
+      state.goal = goal;
+      els.goalInput.value = String(goal);
+      save(state);
+      render(state);
+    });
+
+    /* Add-food form */
+    els.addForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      clearError();
+
+      var calories = parseNonNegative(els.caloriesInput.value);
+      if (calories === null) {
+        showError("Please enter a calorie amount of 0 or more.");
+        els.caloriesInput.focus();
+        return;
+      }
+
+      var key = todayKey();
+      if (!state.days[key]) state.days[key] = [];
+      state.days[key].push({
+        id: newId(),
+        name: els.nameInput.value.trim(),
+        calories: calories,
+        meal: els.mealInput.value
+      });
+
+      save(state);
+      render(state);
+      els.addForm.reset();
+      els.nameInput.focus();
+    });
+
+    /* Remove entry (event delegation) */
+    els.entries.addEventListener("click", function (event) {
+      var btn = event.target.closest("[data-remove]");
+      if (!btn) return;
+      var key = todayKey();
+      var id = btn.getAttribute("data-remove");
+      var list = state.days[key] || [];
+      state.days[key] = list.filter(function (e) { return e.id !== id; });
+      save(state);
+      render(state);
+    });
+
+    /* Reset today */
+    els.resetDay.addEventListener("click", function () {
+      if (!window.confirm("Remove all foods added today?")) return;
+      state.days[todayKey()] = [];
+      save(state);
+      render(state);
+    });
+
+    render(state);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();

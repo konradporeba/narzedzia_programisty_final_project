@@ -1,0 +1,15 @@
+# Version control
+.git
+.gitignore
+.github
+
+# Docs & meta
+README.md
+
+# Docker (nginx.conf inside docker/ is still copied at build time)
+Dockerfile
+.dockerignore
+
+# Editor / OS noise
+.DS_Store
+*.md
