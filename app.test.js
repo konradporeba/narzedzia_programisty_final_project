@@ -11,7 +11,7 @@ const ELEMENT_IDS = [
   'today', 'total', 'goal-display', 'remaining', 'remaining-label',
   'progress', 'progress-fill', 'goal-form', 'goal', 'add-form',
   'food-name', 'calories', 'meal', 'form-error', 'entries',
-  'empty-state', 'reset-day'
+  'empty-state', 'reset-day', 'predefined', 'add-predefined'
 ];
 
 function makeEl(id) {
@@ -77,4 +77,58 @@ test('adding a food updates the daily calorie total', () => {
   onSubmit({ preventDefault() {} });
 
   assert.equal($('total').textContent, '250');
+});
+
+
+test('predefined products dropdown is populated', () => {
+  const registry = loadApp();
+  const html = registry['predefined'].innerHTML;
+
+  assert.match(html, /Choose a product/);
+  assert.match(html, /value="egg"/);
+  assert.ok(html.includes('Egg'), 'Egg listed');
+  assert.ok(html.includes('78 kcal'), 'exact calories shown for egg');
+  assert.match(html, /value="chicken-breast"/);
+});
+
+test('adding a predefined product adds an entry with exact calories', () => {
+  const registry = loadApp();
+  const $ = (id) => registry[id];
+
+  $('meal').value = 'Breakfast';
+  $('predefined').value = 'egg';
+
+  const onClick = ($('add-predefined')._listeners.click || [])[0];
+  assert.ok(onClick, 'add-predefined has a click handler');
+  onClick();
+
+  assert.equal($('total').textContent, '78');            // exact predefined calories
+  assert.ok($('entries').innerHTML.includes('Egg'));     // entry rendered
+  assert.ok($('entries').innerHTML.includes('Breakfast')); // chosen meal applied
+  assert.equal($('predefined').value, '');               // dropdown reset
+});
+
+test('adding a predefined product uses the defined calories (not a typed amount)', () => {
+  const registry = loadApp();
+  const $ = (id) => registry[id];
+
+  // a stray value in the manual calories field must not affect predefined adds
+  $('calories').value = '9999';
+  $('predefined').value = 'chicken-breast';
+
+  const onClick = ($('add-predefined')._listeners.click || [])[0];
+  onClick();
+
+  assert.equal($('total').textContent, '165'); // 100 g cooked chicken breast
+});
+
+test('unknown predefined value is ignored', () => {
+  const registry = loadApp();
+  const $ = (id) => registry[id];
+
+  $('predefined').value = 'not-a-real-product';
+  const onClick = ($('add-predefined')._listeners.click || [])[0];
+  onClick();
+
+  assert.equal($('total').textContent, '0');
 });

@@ -65,6 +65,15 @@
     <section class="card" aria-label="Add food">
       <h2>Add food</h2>
       <form class="add-form" id="add-form" novalidate>
+        <div class="field field-predefined field-wide">
+          <label for="predefined">Quick add a predefined product</label>
+          <div class="predefined-row">
+            <select id="predefined" name="predefined">
+              <option value="" selected>Choose a product…</option>
+            </select>
+            <button type="button" class="btn btn-secondary" id="add-predefined">Add</button>
+          </div>
+        </div>
         <div class="field field-name">
           <label for="food-name">Food name <span class="optional">(optional)</span></label>
           <input type="text" id="food-name" name="name" placeholder="e.g. Chicken salad" maxlength="80" autocomplete="off">
