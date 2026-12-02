@@ -3,6 +3,7 @@
   "use strict";
 
   var STORAGE_KEY = "calorie-intake-v1";
+  var THEME_KEY = "calorie-intake-theme";
   var DEFAULT_GOAL = 2000;
 
   /* ---------- Pure helpers ---------- */
@@ -200,6 +201,47 @@
     els.formError.hidden = true;
   }
 
+/* ---------- Theme (dark / light) ---------- */
+
+  function systemPrefersDark() {
+    return !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  }
+
+  function applyTheme(theme) {
+    var dark = theme === "dark";
+    var root = document.documentElement;
+    if (root && typeof root.setAttribute === "function") {
+      root.setAttribute("data-theme", dark ? "dark" : "light");
+      try { root.style.colorScheme = dark ? "dark" : "light"; } catch (e) {}
+    }
+    if (els.themeToggle) {
+      els.themeToggle.checked = dark;
+      if (typeof els.themeToggle.setAttribute === "function") {
+        els.themeToggle.setAttribute("aria-checked", dark ? "true" : "false");
+      }
+    }
+  }
+
+  function setTheme(theme) {
+    applyTheme(theme);
+    try { window.localStorage.setItem(THEME_KEY, theme); } catch (e) {}
+  }
+
+  function initTheme() {
+    var saved = null;
+    try { saved = window.localStorage.getItem(THEME_KEY); } catch (e) {}
+    var theme = (saved === "dark" || saved === "light")
+      ? saved
+      : (systemPrefersDark() ? "dark" : "light");
+    applyTheme(theme);
+
+    if (els.themeToggle && typeof els.themeToggle.addEventListener === "function") {
+      els.themeToggle.addEventListener("change", function () {
+        setTheme(els.themeToggle.checked ? "dark" : "light");
+      });
+    }
+  }
+
   /* ---------- Init ---------- */
 
   function init() {
@@ -222,8 +264,11 @@
     els.resetDay = document.getElementById("reset-day");
     els.predefined = document.getElementById("predefined");
     els.addPredefined = document.getElementById("add-predefined");
+    els.themeToggle = document.getElementById("theme-toggle");
 
     els.today.textContent = formatDateLabel(new Date());
+
+    initTheme();
 
     var state = load();
     els.goalInput.value = String(state.goal);
