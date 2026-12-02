@@ -57,6 +57,39 @@
     return "id-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 10);
   }
 
+  /* ---------- Predefined products ---------- */
+  // Built-in foods with fixed calories per the listed portion.
+  // (Values are rounded typical estimates; edit freely.)
+  var PREDEFINED_PRODUCTS = [
+    { id: "egg", name: "Egg", portion: "1 large egg", calories: 78 },
+    { id: "apple", name: "Apple", portion: "1 medium", calories: 95 },
+    { id: "banana", name: "Banana", portion: "1 medium", calories: 105 },
+    { id: "orange", name: "Orange", portion: "1 medium", calories: 62 },
+    { id: "bread", name: "Bread", portion: "1 slice white", calories: 79 },
+    { id: "oats", name: "Oats", portion: "40 g dry", calories: 150 },
+    { id: "rice", name: "Rice", portion: "100 g cooked", calories: 130 },
+    { id: "pasta", name: "Pasta", portion: "100 g cooked", calories: 131 },
+    { id: "potato", name: "Potato", portion: "1 medium", calories: 161 },
+    { id: "chicken-breast", name: "Chicken breast", portion: "100 g cooked", calories: 165 },
+    { id: "beef", name: "Beef", portion: "100 g cooked", calories: 250 },
+    { id: "salmon", name: "Salmon", portion: "100 g cooked", calories: 206 },
+    { id: "milk", name: "Milk", portion: "250 ml (1 cup, 2%)", calories: 122 },
+    { id: "yogurt", name: "Yogurt", portion: "150 g plain", calories: 100 },
+    { id: "cheese", name: "Cheese", portion: "30 g cheddar", calories: 120 },
+    { id: "butter", name: "Butter", portion: "1 tbsp", calories: 102 },
+    { id: "olive-oil", name: "Olive oil", portion: "1 tbsp", calories: 119 },
+    { id: "almonds", name: "Almonds", portion: "30 g", calories: 174 },
+    { id: "broccoli", name: "Broccoli", portion: "100 g", calories: 34 },
+    { id: "tomato", name: "Tomato", portion: "1 medium", calories: 22 }
+  ];
+
+  function findProduct(id) {
+    for (var i = 0; i < PREDEFINED_PRODUCTS.length; i++) {
+      if (PREDEFINED_PRODUCTS[i].id === id) return PREDEFINED_PRODUCTS[i];
+    }
+    return null;
+  }
+
   /* ---------- State ---------- */
 
   function emptyState() {
@@ -229,6 +262,8 @@
     els.entries = document.getElementById("entries");
     els.emptyState = document.getElementById("empty-state");
     els.resetDay = document.getElementById("reset-day");
+    els.predefined = document.getElementById("predefined");
+    els.addPredefined = document.getElementById("add-predefined");
     els.themeToggle = document.getElementById("theme-toggle");
 
     els.today.textContent = formatDateLabel(new Date());
@@ -298,6 +333,38 @@
       save(state);
       render(state);
     });
+
+    /* Predefined products dropdown */
+    if (els.predefined) {
+      var opts = ['<option value="" selected>Choose a product\u2026</option>'];
+      PREDEFINED_PRODUCTS.forEach(function (p) {
+        opts.push(
+          '<option value="' + escapeHtml(p.id) + '">' +
+            escapeHtml(p.name) + " \u2014 " + kcal(p.calories) + " kcal" +
+            (p.portion ? " (" + escapeHtml(p.portion) + ")" : "") +
+          "</option>"
+        );
+      });
+      els.predefined.innerHTML = opts.join("");
+    }
+
+    if (els.addPredefined && els.predefined) {
+      els.addPredefined.addEventListener("click", function () {
+        var product = findProduct(els.predefined.value);
+        if (!product) return;
+        var key = todayKey();
+        if (!state.days[key]) state.days[key] = [];
+        state.days[key].push({
+          id: newId(),
+          name: product.name,
+          calories: product.calories,
+          meal: (els.mealInput && els.mealInput.value) || "Snack"
+        });
+        save(state);
+        render(state);
+        els.predefined.value = "";
+      });
+    }
 
     render(state);
   }
