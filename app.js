@@ -90,6 +90,48 @@
     return null;
   }
 
+  /* ---------- Daily calorie needs ---------- */
+  // Activity multipliers applied to BMR (Mifflin-St Jeor) to get TDEE.
+  var LIFESTYLE_MULTIPLIERS = {
+    sedentary: 1.2,        // little or no exercise
+    light: 1.375,          // light exercise 1-3 days/week
+    moderate: 1.55,        // moderate exercise 3-5 days/week
+    active: 1.725,         // hard exercise 6-7 days/week
+    "very-active": 1.9     // very hard exercise & physical job
+  };
+
+  function lifestyleMultiplier(id) {
+    return Object.prototype.hasOwnProperty.call(LIFESTYLE_MULTIPLIERS, id)
+      ? LIFESTYLE_MULTIPLIERS[id]
+      : null;
+  }
+
+  // Optimal daily calorie intake (kcal) to maintain weight.
+  // Mifflin-St Jeor BMR * activity multiplier. Returns null on invalid input.
+  function calculateDailyCalories(input) {
+    var o = input || {};
+    var age = Number(o.age);
+    var weightKg = Number(o.weightKg);
+    var heightCm = Number(o.heightCm);
+    var sex = o.sex;
+    var multiplier = lifestyleMultiplier(o.lifestyle);
+
+    if (!isFinite(age) || !isFinite(weightKg) || !isFinite(heightCm)) return null;
+    if (age <= 0 || weightKg <= 0 || heightCm <= 0) return null;
+    if (multiplier === null) return null;
+
+    var bmr;
+    if (sex === "male") {
+      bmr = 10 * weightKg + 6.25 * heightCm - 5 * age + 5;
+    } else if (sex === "female") {
+      bmr = 10 * weightKg + 6.25 * heightCm - 5 * age - 161;
+    } else {
+      return null;
+    }
+
+    return Math.round(bmr * multiplier);
+  }
+
   /* ---------- State ---------- */
 
   function emptyState() {
@@ -265,6 +307,13 @@
     els.predefined = document.getElementById("predefined");
     els.addPredefined = document.getElementById("add-predefined");
     els.themeToggle = document.getElementById("theme-toggle");
+    els.calorieNeedsForm = document.getElementById("calorie-needs-form");
+    els.needsAge = document.getElementById("needs-age");
+    els.needsSex = document.getElementById("needs-sex");
+    els.needsLifestyle = document.getElementById("needs-lifestyle");
+    els.needsWeight = document.getElementById("needs-weight");
+    els.needsHeight = document.getElementById("needs-height");
+    els.calorieNeedsResult = document.getElementById("calorie-needs-result");
 
     els.today.textContent = formatDateLabel(new Date());
 
@@ -363,6 +412,41 @@
         save(state);
         render(state);
         els.predefined.value = "";
+      });
+    }
+
+    /* Calculate daily calorie needs -> set daily goal */
+    if (els.calorieNeedsForm) {
+      els.calorieNeedsForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        var kcalTarget = calculateDailyCalories({
+          age: els.needsAge && els.needsAge.value,
+          sex: els.needsSex && els.needsSex.value,
+          lifestyle: els.needsLifestyle && els.needsLifestyle.value,
+          weightKg: els.needsWeight && els.needsWeight.value,
+          heightCm: els.needsHeight && els.needsHeight.value
+        });
+
+        if (kcalTarget === null || !isFinite(kcalTarget) || kcalTarget <= 0) {
+          if (els.calorieNeedsResult) {
+            els.calorieNeedsResult.textContent = "Please enter valid numbers for age, weight and height.";
+            els.calorieNeedsResult.classList.toggle("error", true);
+            els.calorieNeedsResult.hidden = false;
+          }
+          return;
+        }
+
+        // set optimal daily calorie intake as the goal
+        state.goal = kcalTarget;
+        if (els.goalInput) els.goalInput.value = String(kcalTarget);
+        save(state);
+        render(state);
+
+        if (els.calorieNeedsResult) {
+          els.calorieNeedsResult.textContent = "Your optimal daily intake is " + kcal(kcalTarget) + " kcal. Daily goal set.";
+          els.calorieNeedsResult.classList.toggle("error", false);
+          els.calorieNeedsResult.hidden = false;
+        }
       });
     }
 
