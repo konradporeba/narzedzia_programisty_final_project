@@ -191,6 +191,36 @@ h2 { font-size: 1.05rem; margin-bottom: 0.75rem; }
   color: var(--text-muted);
 }
 
+/* ---------- Calorie needs ---------- */
+.section-hint {
+  margin: -0.25rem 0 1rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.calorie-needs-form,
+.calorie-needs form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.calorie-needs .field-submit { grid-column: 1 / -1; }
+
+.calorie-needs-result {
+  margin: 1rem 0 0;
+  padding: 0.6rem 0.75rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  font-size: 0.9rem;
+}
+
+.calorie-needs-result.error { color: var(--danger); }
+
+@media (max-width: 420px) {
+  .calorie-needs form { grid-template-columns: 1fr; }
+}
+
 /* ---------- Progress ---------- */
 .progress {
   height: 10px;

@@ -11,7 +11,9 @@ const ELEMENT_IDS = [
   'today', 'total', 'goal-display', 'remaining', 'remaining-label',
   'progress', 'progress-fill', 'goal-form', 'goal', 'add-form',
   'food-name', 'calories', 'meal', 'form-error', 'entries',
-  'empty-state', 'reset-day', 'predefined', 'add-predefined'
+  'empty-state', 'reset-day', 'predefined', 'add-predefined',
+  'calorie-needs-form', 'needs-age', 'needs-sex', 'needs-lifestyle',
+  'needs-weight', 'needs-height', 'calorie-needs-result'
 ];
 
 function makeEl(id) {
@@ -131,4 +133,68 @@ test('unknown predefined value is ignored', () => {
   onClick();
 
   assert.equal($('total').textContent, '0');
+});
+
+
+// --- Daily calorie needs (Mifflin-St Jeor + activity multiplier) ---
+
+function submitNeeds(registry, fields) {
+  const $ = (id) => registry[id];
+  $('needs-age').value = fields.age;
+  $('needs-sex').value = fields.sex;
+  $('needs-lifestyle').value = fields.lifestyle;
+  $('needs-weight').value = fields.weightKg;
+  $('needs-height').value = fields.heightCm;
+  const onSubmit = ($('calorie-needs-form')._listeners.submit || [])[0];
+  assert.ok(onSubmit, 'calorie-needs-form has a submit handler');
+  onSubmit({ preventDefault() {} });
+}
+
+const num = (s) => Number(String(s).replace(/,/g, ''));
+
+test('calorie needs: male, moderate -> correct TDEE and sets goal', () => {
+  const registry = loadApp();
+  const $ = (id) => registry[id];
+
+  // Mifflin-St Jeor: (10*80 + 6.25*180 - 5*30 + 5) * 1.55 = 2759
+  submitNeeds(registry, { age: '30', sex: 'male', lifestyle: 'moderate', weightKg: '80', heightCm: '180' });
+
+  assert.equal(num($('goal-display').textContent), 2759); // goal updated
+  assert.equal($('goal').value, '2759');                  // goal input synced
+  assert.equal($('calorie-needs-result').hidden, false);  // result shown
+  assert.match($('calorie-needs-result').textContent, /2,759 kcal/);
+});
+
+test('calorie needs: female, sedentary -> correct TDEE', () => {
+  const registry = loadApp();
+  const $ = (id) => registry[id];
+
+  // (10*60 + 6.25*165 - 5*25 - 161) * 1.2 = 1614.3 -> 1614
+  submitNeeds(registry, { age: '25', sex: 'female', lifestyle: 'sedentary', weightKg: '60', heightCm: '165' });
+
+  assert.equal(num($('goal-display').textContent), 1614);
+  assert.equal($('goal').value, '1614');
+});
+
+test('calorie needs: lifestyle multiplier changes result', () => {
+  const sedentary = loadApp();
+  submitNeeds(sedentary, { age: '30', sex: 'male', lifestyle: 'sedentary', weightKg: '80', heightCm: '180' });
+  const active = loadApp();
+  submitNeeds(active, { age: '30', sex: 'male', lifestyle: 'very-active', weightKg: '80', heightCm: '180' });
+
+  // BMR 1780; *1.2 = 2136 vs *1.9 = 3382
+  assert.equal(num(sedentary['goal-display'].textContent), 2136);
+  assert.equal(num(active['goal-display'].textContent), 3382);
+});
+
+test('calorie needs: invalid input is rejected and goal unchanged', () => {
+  const registry = loadApp();
+  const $ = (id) => registry[id];
+  const before = num($('goal-display').textContent);
+
+  submitNeeds(registry, { age: '0', sex: 'male', lifestyle: 'moderate', weightKg: '80', heightCm: '180' });
+
+  assert.equal(num($('goal-display').textContent), before);   // goal not changed
+  assert.equal($('calorie-needs-result').hidden, false);      // message shown
+  assert.match($('calorie-needs-result').textContent, /Please enter/);
 });
