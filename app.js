@@ -134,8 +134,46 @@
 
   /* ---------- State ---------- */
 
+  function emptyCalorieNeeds() {
+    return {
+      completed: false,   // true once daily calorie needs were calculated and goal set
+      result: null,       // last calculated daily calorie needs (kcal)
+      fields: {           // last entered values, prefilled for recalculation
+        age: "",
+        sex: "female",
+        lifestyle: "moderate",
+        weightKg: "",
+        heightCm: ""
+      }
+    };
+  }
+
   function emptyState() {
-    return { goal: DEFAULT_GOAL, days: {} };
+    return { goal: DEFAULT_GOAL, days: {}, calorieNeeds: emptyCalorieNeeds() };
+  }
+
+  function normalizeCalorieNeedsFields(raw) {
+    var f = raw && typeof raw === "object" ? raw : {};
+    var lifestyle = typeof f.lifestyle === "string" && lifestyleMultiplier(f.lifestyle) !== null
+      ? f.lifestyle
+      : "moderate";
+    return {
+      age: f.age == null ? "" : String(f.age),
+      sex: f.sex === "male" ? "male" : "female",
+      lifestyle: lifestyle,
+      weightKg: f.weightKg == null ? "" : String(f.weightKg),
+      heightCm: f.heightCm == null ? "" : String(f.heightCm)
+    };
+  }
+
+  function normalizeCalorieNeeds(raw) {
+    var needs = emptyCalorieNeeds();
+    if (!raw || typeof raw !== "object") return needs;
+    needs.completed = raw.completed === true;
+    var result = parseNonNegative(raw.result);
+    needs.result = result === null ? null : result;
+    needs.fields = normalizeCalorieNeedsFields(raw.fields);
+    return needs;
   }
 
   function normalize(raw) {
@@ -159,6 +197,7 @@
             });
         });
       }
+      state.calorieNeeds = normalizeCalorieNeeds(raw.calorieNeeds);
     }
     return state;
   }
@@ -186,6 +225,40 @@
 
   function totalCalories(entries) {
     return entries.reduce(function (sum, e) { return sum + e.calories; }, 0);
+  }
+
+  /* ---------- Calorie needs section ---------- */
+
+  function calorieNeedsCompleted(state) {
+    return !!(state && state.calorieNeeds && state.calorieNeeds.completed);
+  }
+
+  function calorieNeedsSuccessMessage(kcalTarget) {
+    return "Your optimal daily intake is " + kcal(kcalTarget) + " kcal. Daily goal set.";
+  }
+
+  // Fold / unfold the section. Recalculation is always possible while it can be reopened.
+  function setCalorieNeedsExpanded(expanded) {
+    if (els.calorieNeeds) els.calorieNeeds.open = expanded;
+  }
+
+  function showCalorieNeedsResult(message, isError) {
+    if (!els.calorieNeedsResult) return;
+    els.calorieNeedsResult.textContent = message;
+    if (els.calorieNeedsResult.classList && typeof els.calorieNeedsResult.classList.toggle === "function") {
+      els.calorieNeedsResult.classList.toggle("error", !!isError);
+    }
+    els.calorieNeedsResult.hidden = false;
+  }
+
+  function restoreCalorieNeedsFields(state) {
+    var needs = (state && state.calorieNeeds) || emptyCalorieNeeds();
+    var fields = needs.fields || emptyCalorieNeeds().fields;
+    if (els.needsAge) els.needsAge.value = fields.age || "";
+    if (els.needsSex) els.needsSex.value = fields.sex === "male" ? "male" : "female";
+    if (els.needsLifestyle) els.needsLifestyle.value = fields.lifestyle || "moderate";
+    if (els.needsWeight) els.needsWeight.value = fields.weightKg || "";
+    if (els.needsHeight) els.needsHeight.value = fields.heightCm || "";
   }
 
   /* ---------- Rendering ---------- */
@@ -307,6 +380,7 @@
     els.predefined = document.getElementById("predefined");
     els.addPredefined = document.getElementById("add-predefined");
     els.themeToggle = document.getElementById("theme-toggle");
+    els.calorieNeeds = document.getElementById("calorie-needs");
     els.calorieNeedsForm = document.getElementById("calorie-needs-form");
     els.needsAge = document.getElementById("needs-age");
     els.needsSex = document.getElementById("needs-sex");
@@ -321,6 +395,7 @@
 
     var state = load();
     els.goalInput.value = String(state.goal);
+    restoreCalorieNeedsFields(state);
 
     /* Goal form */
     els.goalForm.addEventListener("submit", function (event) {
@@ -415,42 +490,59 @@
       });
     }
 
-    /* Calculate daily calorie needs -> set daily goal */
+    /* Calculate daily calorie needs (first step) -> set daily goal.
+       Once calculated + goal set, fold the section; it can be reopened
+       for recalculation at any time with the entered values prefilled. */
     if (els.calorieNeedsForm) {
       els.calorieNeedsForm.addEventListener("submit", function (event) {
         event.preventDefault();
-        var kcalTarget = calculateDailyCalories({
+        var fields = {
           age: els.needsAge && els.needsAge.value,
           sex: els.needsSex && els.needsSex.value,
           lifestyle: els.needsLifestyle && els.needsLifestyle.value,
           weightKg: els.needsWeight && els.needsWeight.value,
           heightCm: els.needsHeight && els.needsHeight.value
+        };
+        var kcalTarget = calculateDailyCalories({
+          age: fields.age,
+          sex: fields.sex,
+          lifestyle: fields.lifestyle,
+          weightKg: fields.weightKg,
+          heightCm: fields.heightCm
         });
 
         if (kcalTarget === null || !isFinite(kcalTarget) || kcalTarget <= 0) {
-          if (els.calorieNeedsResult) {
-            els.calorieNeedsResult.textContent = "Please enter valid numbers for age, weight and height.";
-            els.calorieNeedsResult.classList.toggle("error", true);
-            els.calorieNeedsResult.hidden = false;
-          }
+          showCalorieNeedsResult("Please enter valid numbers for age, weight and height.", true);
+          setCalorieNeedsExpanded(true);   // keep it open to fix the input
           return;
         }
 
         // set optimal daily calorie intake as the goal
         state.goal = kcalTarget;
+        state.calorieNeeds = {
+          completed: true,
+          result: kcalTarget,
+          fields: normalizeCalorieNeedsFields(fields)
+        };
         if (els.goalInput) els.goalInput.value = String(kcalTarget);
         save(state);
         render(state);
 
-        if (els.calorieNeedsResult) {
-          els.calorieNeedsResult.textContent = "Your optimal daily intake is " + kcal(kcalTarget) + " kcal. Daily goal set.";
-          els.calorieNeedsResult.classList.toggle("error", false);
-          els.calorieNeedsResult.hidden = false;
-        }
+        showCalorieNeedsResult(calorieNeedsSuccessMessage(kcalTarget), false);
+        setCalorieNeedsExpanded(false);   // fold once calculated + goal set
       });
     }
 
     render(state);
+
+    /* Calorie needs: folded once calculated + goal set; always reopenable. */
+    setCalorieNeedsExpanded(!calorieNeedsCompleted(state));
+    if (calorieNeedsCompleted(state) && els.calorieNeedsResult) {
+      var savedNeedsResult = state.calorieNeeds.result;
+      if (savedNeedsResult !== null && isFinite(savedNeedsResult) && savedNeedsResult > 0) {
+        showCalorieNeedsResult(calorieNeedsSuccessMessage(savedNeedsResult), false);
+      }
+    }
   }
 
   if (document.readyState === "loading") {

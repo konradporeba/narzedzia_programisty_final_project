@@ -6,14 +6,16 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const ELEMENT_IDS = [
   'today', 'total', 'goal-display', 'remaining', 'remaining-label',
   'progress', 'progress-fill', 'goal-form', 'goal', 'add-form',
   'food-name', 'calories', 'meal', 'form-error', 'entries',
   'empty-state', 'reset-day', 'predefined', 'add-predefined',
-  'calorie-needs-form', 'needs-age', 'needs-sex', 'needs-lifestyle',
-  'needs-weight', 'needs-height', 'calorie-needs-result'
+  'calorie-needs', 'calorie-needs-form', 'needs-age', 'needs-sex',
+  'needs-lifestyle', 'needs-weight', 'needs-height', 'calorie-needs-result'
 ];
 
 function makeEl(id) {
@@ -24,6 +26,7 @@ function makeEl(id) {
     innerHTML: '',
     hidden: false,
     disabled: false,
+    open: false,      // for <details> sections
     style: {},
     _listeners: {},
     _attrs: {},
@@ -37,9 +40,9 @@ function makeEl(id) {
   };
 }
 
-function loadApp() {
+function loadApp(existingStore) {
   const registry = Object.fromEntries(ELEMENT_IDS.map((id) => [id, makeEl(id)]));
-  const store = new Map();
+  const store = existingStore || new Map();
 
   global.window = {
     localStorage: {
@@ -197,4 +200,179 @@ test('calorie needs: invalid input is rejected and goal unchanged', () => {
   assert.equal(num($('goal-display').textContent), before);   // goal not changed
   assert.equal($('calorie-needs-result').hidden, false);      // message shown
   assert.match($('calorie-needs-result').textContent, /Please enter/);
+});
+
+// --- Calorie needs: first step + collapsible + recalculation ---
+
+test('calorie needs section is moved first and is collapsible in index.html', () => {
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+
+  const calorieIdx = html.indexOf('<section class="card calorie-needs"');
+  assert.notEqual(calorieIdx, -1, 'calorie needs section exists');
+
+  // first step of the app: first section rendered after the header
+  const headerEnd = html.indexOf('</header>');
+  assert.notEqual(headerEnd, -1, 'header exists');
+  const firstSectionIdx = html.indexOf('<section', headerEnd);
+  assert.equal(firstSectionIdx, calorieIdx, 'calorie needs is the first section after the header');
+
+  // ...and comes before every other section
+  const summaryIdx = html.indexOf('<section class="card summary"');
+  const addIdx = html.indexOf('<section class="card" aria-label="Add food"');
+  const todayIdx = html.indexOf('<section class="card" aria-label="Foods eaten today"');
+  assert.ok(calorieIdx < summaryIdx, 'calorie needs comes before summary');
+  assert.ok(calorieIdx < addIdx, 'calorie needs comes before add-food');
+  assert.ok(calorieIdx < todayIdx, "calorie needs comes before today's foods");
+
+  const sectionEnd = html.indexOf('</section>', calorieIdx);
+  const section = html.slice(calorieIdx, sectionEnd);
+
+  // title unchanged
+  assert.match(section, /<h2>Calculate your daily calorie needs<\/h2>/);
+  assert.match(section, /Calculate your daily calorie needs/);
+
+  // collapsible: native <details>/<summary>, starts expanded
+  assert.match(section, /<details[^>]*id="calorie-needs"/);
+  assert.match(section, /<details[^>]*\bopen\b/);
+  assert.match(section, /<summary[\s\S]*?Calculate your daily calorie needs[\s\S]*?<\/summary>/);
+
+  // form fields still inside the foldable section
+  for (const id of ['calorie-needs-form', 'needs-age', 'needs-sex', 'needs-lifestyle', 'needs-weight', 'needs-height']) {
+    assert.ok(section.includes(`id="${id}"`), `${id} inside calorie needs section`);
+  }
+});
+
+test('calorie needs starts expanded; folds once calculated + goal set', () => {
+  const registry = loadApp();
+  const $ = (id) => registry[id];
+  const needs = $('calorie-needs');
+
+  assert.equal(needs.open, true, 'section starts unfolded for first-time users');
+
+  submitNeeds(registry, { age: '30', sex: 'male', lifestyle: 'moderate', weightKg: '80', heightCm: '180' });
+
+  // calculated + goal set
+  assert.equal(num($('goal-display').textContent), 2759);
+  assert.equal($('goal').value, '2759');
+  assert.equal($('calorie-needs-result').hidden, false);
+  assert.match($('calorie-needs-result').textContent, /2,759 kcal/);
+  assert.match($('calorie-needs-result').textContent, /Daily goal set/);
+
+  // section folded
+  assert.equal(needs.open, false, 'section folded after calculation + goal set');
+});
+
+test('folded calorie needs section can be reopened + recalculated at any time', () => {
+  const registry = loadApp();
+  const $ = (id) => registry[id];
+  const needs = $('calorie-needs');
+
+  submitNeeds(registry, { age: '30', sex: 'male', lifestyle: 'moderate', weightKg: '80', heightCm: '180' });
+  assert.equal(needs.open, false);
+
+  // entered values are retained inside the folded section for recalculation
+  assert.equal($('needs-age').value, '30');
+  assert.equal($('needs-sex').value, 'male');
+  assert.equal($('needs-lifestyle').value, 'moderate');
+  assert.equal($('needs-weight').value, '80');
+  assert.equal($('needs-height').value, '180');
+
+  // reopen (summary stays clickable at any time) + recalculate with a change
+  needs.open = true;
+  submitNeeds(registry, { age: '30', sex: 'male', lifestyle: 'moderate', weightKg: '90', heightCm: '180' });
+
+  // BMR 1880 * 1.55 = 2914
+  assert.equal(num($('goal-display').textContent), 2914, 'goal recalculated');
+  assert.equal($('goal').value, '2914', 'goal input synced');
+  assert.equal(needs.open, false, 'section re-folds after recalculation');
+  assert.match($('calorie-needs-result').textContent, /2,914 kcal/);
+
+  // reopening does not trigger any reset; unrelated renders don't re-fold it
+  needs.open = true;
+  $('food-name').value = 'Apple';
+  $('calories').value = '95';
+  $('meal').value = 'Snack';
+  const onAdd = ($('add-form')._listeners.submit || [])[0];
+  onAdd({ preventDefault() {} });
+  assert.equal(needs.open, true, 'unrelated renders leave user-expanded section open');
+});
+
+test('calorie needs recalculation with invalid input keeps section open + goal unchanged + error', () => {
+  const registry = loadApp();
+  const $ = (id) => registry[id];
+  const needs = $('calorie-needs');
+
+  submitNeeds(registry, { age: '30', sex: 'male', lifestyle: 'moderate', weightKg: '80', heightCm: '180' });
+  assert.equal(needs.open, false);
+  assert.equal(num($('goal-display').textContent), 2759);
+
+  // reopen to recalculate, then submit invalid data
+  needs.open = true;
+  submitNeeds(registry, { age: '0', sex: 'male', lifestyle: 'moderate', weightKg: '80', heightCm: '180' });
+
+  assert.equal(needs.open, true, 'section stays expanded to fix invalid input');
+  assert.equal(num($('goal-display').textContent), 2759, 'goal unchanged');
+  assert.equal($('goal').value, '2759', 'goal input unchanged');
+  assert.equal($('calorie-needs-result').hidden, false, 'error shown');
+  assert.match($('calorie-needs-result').textContent, /Please enter/);
+
+  // recovering with valid input folds it again
+  submitNeeds(registry, { age: '30', sex: 'male', lifestyle: 'moderate', weightKg: '80', heightCm: '180' });
+  assert.equal(needs.open, false);
+  assert.equal($('calorie-needs-result').textContent.includes('Please enter'), false);
+});
+
+test('calorie needs completed + fields persist across reload; stays folded; can recalculate', () => {
+  const store = new Map();
+
+  let registry = loadApp(store);
+  submitNeeds(registry, { age: '30', sex: 'male', lifestyle: 'moderate', weightKg: '80', heightCm: '180' });
+  assert.equal(registry['calorie-needs'].open, false);
+
+  // what was saved
+  const saved = JSON.parse(store.get('calorie-intake-v1'));
+  assert.equal(saved.calorieNeeds.completed, true);
+  assert.equal(saved.calorieNeeds.result, 2759);
+  assert.deepEqual(saved.calorieNeeds.fields, {
+    age: '30', sex: 'male', lifestyle: 'moderate', weightKg: '80', heightCm: '180'
+  });
+
+  // reload with the same localStorage
+  registry = loadApp(store);
+  const $ = (id) => registry[id];
+
+  assert.equal($('calorie-needs').open, false, 'stays folded once calculated + goal set');
+  assert.equal($('goal').value, '2759');
+  assert.equal(num($('goal-display').textContent), 2759);
+  assert.equal($('calorie-needs-result').hidden, false);
+  assert.match($('calorie-needs-result').textContent, /2,759 kcal/);
+
+  // fields prefilled
+  assert.equal($('needs-age').value, '30');
+  assert.equal($('needs-sex').value, 'male');
+  assert.equal($('needs-lifestyle').value, 'moderate');
+  assert.equal($('needs-weight').value, '80');
+  assert.equal($('needs-height').value, '180');
+
+  // recalculate any time
+  $('calorie-needs').open = true;
+  submitNeeds(registry, { age: '30', sex: 'male', lifestyle: 'moderate', weightKg: '90', heightCm: '180' });
+  assert.equal(num($('goal-display').textContent), 2914);
+  assert.equal($('calorie-needs').open, false);
+});
+
+test('calorie needs: saved invalid/legacy state falls back safely; starts expanded', () => {
+  const store = new Map();
+  store.set('calorie-intake-v1', JSON.stringify({ goal: 1800, days: {}, calorieNeeds: { completed: 'yes', result: 'nope', fields: { sex: 'alien', lifestyle: 'nope', age: 30 } } }));
+
+  const registry = loadApp(store);
+  const $ = (id) => registry[id];
+
+  assert.equal($('calorie-needs').open, true);          // completed flag not truthy 'true'
+  assert.equal($('goal').value, '1800');                // existing goal preserved
+  assert.equal($('needs-sex').value, 'female');         // invalid sex falls back
+  assert.equal($('needs-lifestyle').value, 'moderate'); // invalid lifestyle falls back
+  assert.equal($('needs-age').value, '30');             // number prefilled as string
+  assert.equal($('needs-weight').value, '');
+  assert.equal($('needs-height').value, '');
 });
